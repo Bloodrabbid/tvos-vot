@@ -6,14 +6,26 @@ import { showVotPanel } from './vot/ui';
 
 declare const __LOG_URL__: string;
 
-// Cobalt on tvOS writes the JS console nowhere, so debug output goes to the yt-dub server log
-function remoteLog(...args: unknown[]) {
-  if (!__LOG_URL__) return;
+// Cobalt on tvOS writes the JS console nowhere, so debug builds send it out in batches
+// (__LOG_URL__ ends with the query parameter that takes the text, e.g. ntfy ".../publish?message=")
+const pending: string[] = [];
+let flushTimer = 0;
+
+function flushLog() {
+  flushTimer = 0;
+  if (!pending.length) return;
+  const text = pending.splice(0, pending.length).join('\n');
   try {
     const xhr = new XMLHttpRequest();
-    xhr.open('GET', __LOG_URL__ + '?m=' + encodeURIComponent(args.map(String).join(' ')), true);
+    xhr.open('GET', __LOG_URL__ + encodeURIComponent(text.slice(0, 3500)), true);
     xhr.send();
   } catch (e) {}
+}
+
+function remoteLog(...args: unknown[]) {
+  if (!__LOG_URL__) return;
+  pending.push(args.map(String).join(' '));
+  if (!flushTimer) flushTimer = window.setTimeout(flushLog, 3000);
 }
 
 if (__LOG_URL__) {
