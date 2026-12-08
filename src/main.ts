@@ -39,41 +39,58 @@ if (__LOG_URL__) {
   window.addEventListener('error', (evt) => remoteLog('error', evt.message, evt.filename, evt.lineno));
 }
 
-// The Siri Remote has no colour buttons: holding Play/Pause or the touch surface click opens the panel
-const HOLD_KEYS = [179, 415, 13];
-const HOLD_MS = 700;
+// The Siri Remote has no colour buttons. Cobalt on tvOS sends one keydown for a held button
+// (no auto-repeat), so a hold is a timer between keydown and keyup. Fallback: Up three times fast.
+const HOLD_KEYS = [13, 179, 415];
+const HOLD_MS = 800;
+const TAP_KEY = 38;
+const TAPS = 3;
+const TAP_WINDOW_MS = 1200;
 let holdKey = 0;
-let holdStart = 0;
+let holdTimer = 0;
 let holdFired = false;
+let taps: number[] = [];
 let loggedKeys = 0;
 
 function isWatchPage() {
   return /[#/]watch/.test(location.href);
 }
 
+function openPanel(how: string) {
+  remoteLog('panel', how, showVotPanel(true));
+}
+
+function swallow(evt: KeyboardEvent) {
+  evt.preventDefault();
+  evt.stopImmediatePropagation();
+}
+
 window.addEventListener(
   'keydown',
   (evt) => {
-    if (loggedKeys < 40) {
+    if (loggedKeys < 60) {
       loggedKeys++;
       remoteLog('key', evt.keyCode, evt.key, evt.repeat ? 'repeat' : '');
     }
-    if (HOLD_KEYS.indexOf(evt.keyCode) < 0 || !isWatchPage()) return;
-    const now = Date.now();
-    if (holdKey !== evt.keyCode) {
+    if (!isWatchPage()) return;
+    if (holdFired && evt.keyCode === holdKey) return swallow(evt);
+    if (HOLD_KEYS.indexOf(evt.keyCode) >= 0 && holdKey !== evt.keyCode) {
       holdKey = evt.keyCode;
-      holdStart = now;
       holdFired = false;
-      return;
+      clearTimeout(holdTimer);
+      holdTimer = window.setTimeout(() => {
+        holdFired = true;
+        openPanel('hold ' + holdKey);
+      }, HOLD_MS);
     }
-    if (holdFired) {
-      evt.preventDefault();
-      evt.stopImmediatePropagation();
-    } else if (now - holdStart >= HOLD_MS) {
-      holdFired = true;
-      evt.preventDefault();
-      evt.stopImmediatePropagation();
-      remoteLog('panel', showVotPanel(true));
+    if (evt.keyCode === TAP_KEY) {
+      const now = Date.now();
+      taps = taps.filter((t) => now - t < TAP_WINDOW_MS);
+      taps.push(now);
+      if (taps.length >= TAPS) {
+        taps = [];
+        openPanel('taps');
+      }
     }
   },
   true
@@ -82,10 +99,8 @@ window.addEventListener(
   'keyup',
   (evt) => {
     if (evt.keyCode !== holdKey) return;
-    if (holdFired) {
-      evt.preventDefault();
-      evt.stopImmediatePropagation();
-    }
+    clearTimeout(holdTimer);
+    if (holdFired) swallow(evt);
     holdKey = 0;
     holdFired = false;
   },
