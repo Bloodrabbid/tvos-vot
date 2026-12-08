@@ -530,6 +530,21 @@ export function isVotUiFocused(): boolean {
   return visible && focused;
 }
 
+function describe(el: Element | null): string {
+  if (!el) return 'none';
+  const cls = typeof el.className === 'string' ? el.className.split(' ').slice(0, 2).join('.') : '';
+  return el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (cls ? '.' + cls : '');
+}
+
+// Debug: is the bar really on screen, or does the player's overlay cover it?
+function reportPanelOnScreen() {
+  if (!bar) return;
+  const r = bar.getBoundingClientRect();
+  const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  console.log('[VOT] panel rect', Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height),
+    'display', root && getComputedStyle(root).display, 'on top:', describe(top), 'focus:', describe(document.activeElement));
+}
+
 export function showVotPanel(show?: boolean): string {
   if (!root) {
     root = createUi();
@@ -538,6 +553,7 @@ export function showVotPanel(show?: boolean): string {
   const next = show ?? !(visible && focused);
   render();
   setVisible(next, next);
+  if (next) setTimeout(reportPanelOnScreen, 500);
   return next ? 'opened' : 'closed';
 }
 
