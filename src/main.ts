@@ -38,6 +38,7 @@ if (__LOG_URL__) {
     };
   });
   window.addEventListener('error', (evt) => remoteLog('error', evt.message, evt.filename, evt.lineno));
+  window.addEventListener('unhandledrejection', (evt: PromiseRejectionEvent) => remoteLog('unhandled', evt.reason));
 }
 
 // The Siri Remote has no colour buttons. Cobalt on tvOS sends one keydown for a held button

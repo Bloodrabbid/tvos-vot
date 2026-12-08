@@ -249,9 +249,12 @@ function fetchRangedChunk(
           ? raw.slice(0, AUDIO_CHUNK_BYTES)
           : raw;
 
+      const decodeStarted = Date.now();
+      console.log('[VOT] decoding', safe.byteLength, 'bytes from', startByte);
       audioCtx.decodeAudioData(
         safe,
         (decoded) => {
+          console.log('[VOT] decoded', decoded.duration.toFixed(1), 's in', Date.now() - decodeStarted, 'ms');
           if (signal.aborted || !audioCtx) {
             reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
             return;
@@ -277,7 +280,10 @@ function fetchRangedChunk(
             endByte: actualEndByte
           });
         },
-        () => reject(new Error('Audio decode failed'))
+        (error) => {
+          console.error('[VOT] decode failed', error);
+          reject(new Error('Audio decode failed'));
+        }
       );
     };
 
@@ -947,6 +953,7 @@ export async function startTranslation(videoId: VideoID, _isRestart = false) {
 
     serverRestartCount = 0;
     setStatus('playing');
+    console.log('[VOT] playing from', videoElement.currentTime.toFixed(1), 'paused:', videoElement.paused);
   } catch (err) {
     // Superseded by a newer start/stop: shared state (currentVideoId,
     // abortController) already belongs to the next translation — don't

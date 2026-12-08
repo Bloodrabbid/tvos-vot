@@ -33,7 +33,7 @@ export function decodeMp3(data, targetRate) {
         let rate = 0;
         let channels = 0;
         let offset = 0;
-        const step = () => {
+        const decodeSlice = () => {
           for (let frame = 0; frame < FRAMES_PER_SLICE && offset < bytes.length; frame++) {
             const samples = module._mp3_decode(pointer + offset, bytes.length - offset);
             const info = module._mp3_frame() >> 2;
@@ -71,9 +71,23 @@ export function decodeMp3(data, targetRate) {
           }
           resolve(result);
         };
+        // Slices run from setTimeout: a throw there would never reach the promise
+        function step() {
+          try {
+            decodeSlice();
+          } catch (error) {
+            reject(error);
+          }
+        }
         step();
       })
   );
+}
+
+// Cobalt's AudioBuffer may have only getChannelData
+function fillChannel(buffer, samples, channel) {
+  if (typeof buffer.copyToChannel === 'function') buffer.copyToChannel(samples, channel);
+  else buffer.getChannelData(channel).set(samples);
 }
 
 export function needsAudioShim(context) {
@@ -135,7 +149,7 @@ export function wrapAudioContext(native, clock = () => performance.now() / 1000,
       const part = samples.subarray(from, from + length);
       const scaled = new Float32Array(Math.max(1, part.length));
       for (let i = 0; i < part.length; i++) scaled[i] = part[i] * volume;
-      trimmed.copyToChannel(scaled, channel);
+      fillChannel(trimmed, scaled, channel);
     });
     return trimmed;
   }
@@ -215,20 +229,25 @@ export function wrapAudioContext(native, clock = () => performance.now() / 1000,
     },
     destination: native.destination,
     decodeAudioData(data, onSuccess, onError) {
-      return decodeMp3(data, native.sampleRate).then(
-        (channels) => {
+      // A throw while building the buffer must reach onError too, or the caller waits forever
+      return decodeMp3(data, native.sampleRate)
+        .then((channels) => {
           const buffer = native.createBuffer(channels.length, channels[0].length, native.sampleRate);
-          channels.forEach((samples, channel) => buffer.copyToChannel(samples, channel));
+          channels.forEach((samples, channel) => fillChannel(buffer, samples, channel));
           buffer.__ytafChannels = channels;
-          if (onSuccess) onSuccess(buffer);
           return buffer;
-        },
-        (error) => {
-          if (!onError) throw error;
-          onError(error);
-          return null;
-        }
-      );
+        })
+        .then(
+          (buffer) => {
+            if (onSuccess) onSuccess(buffer);
+            return buffer;
+          },
+          (error) => {
+            if (!onError) throw error;
+            onError(error);
+            return null;
+          }
+        );
     },
     createBuffer(...args) {
       return native.createBuffer(...args);
