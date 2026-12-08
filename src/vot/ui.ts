@@ -204,6 +204,14 @@ async function restartIfRunning() {
   }
 }
 
+// Arrows flip a setting several times in a row; restart once after the presses stop
+const RESTART_DELAY_MS = 1500;
+let restartTimer = 0;
+function scheduleRestart() {
+  clearTimeout(restartTimer);
+  restartTimer = window.setTimeout(() => void restartIfRunning(), RESTART_DELAY_MS);
+}
+
 async function toggleTranslation() {
   try {
     if (isBusy()) {
@@ -235,7 +243,7 @@ function toggleVoice() {
   if (!livelyAvailable()) return;
   configWrite('votLivelyVoice', !configRead('votLivelyVoice'));
   render();
-  void restartIfRunning();
+  scheduleRestart();
 }
 
 function buildMenuRows(): MenuRow[] {
@@ -245,7 +253,7 @@ function buildMenuRows(): MenuRow[] {
       value: () => langName(configRead('votFromLang')),
       change: (step) => {
         configWrite('votFromLang', cycle(SOURCE_LANGS, configRead('votFromLang'), step));
-        void restartIfRunning();
+        scheduleRestart();
       }
     },
     {
@@ -253,7 +261,7 @@ function buildMenuRows(): MenuRow[] {
       value: () => langName(configRead('votToLang')),
       change: (step) => {
         configWrite('votToLang', cycle(TARGET_LANGS, configRead('votToLang'), step));
-        void restartIfRunning();
+        scheduleRestart();
       }
     },
     {
