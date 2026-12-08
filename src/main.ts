@@ -3,6 +3,7 @@
 import './abort-controller-polyfill';
 import { initVot } from './vot';
 import { showVotPanel } from './vot/ui';
+import { installPlayerButton } from './player-button';
 
 declare const __LOG_URL__: string;
 
@@ -109,3 +110,4 @@ window.addEventListener(
 
 remoteLog('vot module loaded', navigator.userAgent);
 initVot();
+installPlayerButton(() => openPanel('button'), remoteLog);
